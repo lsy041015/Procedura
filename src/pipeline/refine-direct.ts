@@ -151,6 +151,16 @@ export function hasHighIssue(diagnosis: string): boolean {
 }
 
 /**
+ * True when the diagnosis still lists a MED issue. With no HIGH left, the loop
+ * keeps patching MED issues while budget remains: stopping at "no HIGH" left a
+ * MED proportion error (flagged four cycles running) unpatched with the run
+ * reported as "ok".
+ */
+export function hasMedIssue(diagnosis: string): boolean {
+  return /^[ \t]*(?:\d+[.)]|[-*])?[ \t]*\[MED\]/im.test(diagnosis);
+}
+
+/**
  * Module names the reviewer named, in the order it named them. Matched against
  * the buffer's real module list so a hallucinated or misspelled name is dropped
  * rather than sent to the measurer.
@@ -375,11 +385,17 @@ export async function runDirectRefine(opts: RefineOpts): Promise<RefineResult> {
     state.diagnosisHistory.push({ cycle, summary, raw: diagnosis });
     log(`  critic: ${summary.slice(0, 160)}`);
 
-    if (!hasHighIssue(diagnosis)) {
-      log(`  no HIGH issues remain — finishing`);
+    const noHigh = !hasHighIssue(diagnosis);
+    if (noHigh && !hasMedIssue(diagnosis)) {
+      log(`  no HIGH or MED issues remain — finishing`);
       verdict = "ok";
       break;
     }
+    // MED-only: the build already meets the "ok" bar, so record that now and
+    // spend the remaining budget on the MED issues. A later cycle that turns up
+    // a new HIGH resets this.
+    verdict = noHigh ? "ok" : "max-steps";
+    if (noHigh) log(`  no HIGH issues remain — patching MED issues with the remaining budget`);
 
     // ── 3. Measure what the critic flagged. ───────────────────────────────
     const known = listTopLevelModules(state.scad);
@@ -399,6 +415,9 @@ export async function runDirectRefine(opts: RefineOpts): Promise<RefineResult> {
     let landed = false;
     let repairNote = "";
     let repeatedRejection = false;
+    // Set when the patcher answers NOCHANGE; a MED-only cycle already carries
+    // verdict "ok", so the verdict alone cannot tell a decline from a failure.
+    let declined = false;
 
     for (let attempt = 1; attempt <= PATCH_MAX_ATTEMPTS; attempt++) {
       // Ordering is a COST decision, not a stylistic one. Everything stable
@@ -477,6 +496,7 @@ export async function runDirectRefine(opts: RefineOpts): Promise<RefineResult> {
         log(`  patch declined to edit (NOCHANGE) — finishing`);
         verdict = "ok";
         landed = false;
+        declined = true;
         cycle = maxCycles; // no more useful work
         break;
       }
@@ -558,7 +578,7 @@ export async function runDirectRefine(opts: RefineOpts): Promise<RefineResult> {
     }
 
     if (landed) barren = 0;
-    if (!landed && verdict !== "ok") {
+    if (!landed && !declined) {
       barren += 1;
       log(`  cycle ${cycle} produced no accepted edit (${barren} in a row)`);
       writeFileSync(join(stepDir, "summary.json"), JSON.stringify({

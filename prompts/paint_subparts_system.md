@@ -67,3 +67,21 @@ reached the render.
   recesses, rims, or trim should end up with **three or more** colour blocks, not one.
 - Aim to reference **at least two-thirds of the library ids** across all the modules
   you return, and say nothing about ids you could not place.
+
+## TONAL VARIANTS FOLLOW THE LIGHT
+
+Some library entries are not separate materials but lighter or darker tones of one
+base material ("shadowed fold", "crease shadow", "worn highlight", "faded highlight").
+They stand for lighting on cloth, skin and hair, and the renderer already shades the
+geometry. So:
+
+- Put a **shadow** tone only on recessed or downward-facing geometry: creases, folds,
+  seams sunk into the surface, undersides, the inside of a cuff or collar.
+- Put a **highlight** tone only on a broad surface that faces up or toward the viewer.
+  Never put it on a small raised detail (a crease ridge, a seam bead, a knee bulge, a
+  fold line): that detail already catches the light, and a lighter colour on top makes
+  it read as a separate pale patch or stripe.
+- Keep the step between a tonal variant and its base subtle. If no geometry fits a
+  variant, leave that variant unused.
+- Tonal variants do not count toward the two-thirds target above. Count only the
+  library entries that are genuinely different materials.

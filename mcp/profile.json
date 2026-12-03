@@ -11,7 +11,7 @@
     "motionAware": true,
     "incrementalMotion": true,
     "refine": true,
-    "maxSteps": 6,
+    "maxSteps": 8,
     "paint": true,
     "motion": true,
     "motionUrdf": true,

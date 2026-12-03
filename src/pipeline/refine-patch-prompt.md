@@ -73,6 +73,8 @@ faces: an OpenSCAD union of two solids that merely abut compiles to two
 separate solids. If you move a part, move what it mounts to, or check the
 measurements confirm it still overlaps its neighbour.
 
+**Covering layers stay solid.** When you rewrite a layer that covers another part (hair, a cap, a hood, padding), keep it a solid volume sunk into the part it covers. Do not hollow it into a shell, and round every edge where it ends, so no view shows a flat cut face, a rim of shell thickness or an inner cavity.
+
 **Do not rename or delete top-level modules, and do not change the parameter
 block.** You are editing an existing program, not writing a new one. Adding a
 part is allowed — but only through `ADD` + `PLACE`, and only when the reviewer

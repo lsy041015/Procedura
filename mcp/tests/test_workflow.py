@@ -41,7 +41,7 @@ class WorkflowTests(unittest.TestCase):
         spec = cx.validate_inputs(run)
         expected = (ROOT / "prompts/image_prompt.md").read_text().replace("{text}", "A box")
         self.assertEqual((run / ".cx/reference_prompt.txt").read_text(), expected)
-        self.assertEqual(spec["profile"]["options"]["maxSteps"], 6)
+        self.assertEqual(spec["profile"]["options"]["maxSteps"], 8)
         spec["options"]["refine"] = False
         cx.write(run / ".cx/inputs.json", spec)
         with self.assertRaisesRegex(ValueError, "manifest changed"):
