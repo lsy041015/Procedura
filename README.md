@@ -22,6 +22,66 @@ and exports files for moving parts.
 current session. You do not need a separate model API key. Your agent's usual
 usage limits and billing apply.
 
+## Windows fork
+
+> This is a fork of [SpatiaOS/Procedura](https://github.com/SpatiaOS/Procedura)
+> that runs on **native Windows** (no WSL). The original project, paper and
+> design belong to the Procedura authors. This fork only adds the Windows port
+> on the `windows-port` branch.
+
+### What changed
+
+- **File locks:** `fcntl` locks fall back to `msvcrt` byte locks
+  (`mcp/workflow.py`, `mcp/bridge.py`).
+- **Process control:** the pipeline starts in its own process group
+  (`CREATE_NEW_PROCESS_GROUP`) and stops with `taskkill /T /F`.
+- **Text encoding:** every Python process runs in UTF-8 mode (`-X utf8`,
+  `PYTHONUTF8=1`), so the default `cp949`/`cp1252` console codecs do not break.
+- **Paths:** generated MCP and hook configs use forward-slash paths. Setup finds
+  `bun.exe` and `python.exe`.
+- **Hook:** the PreToolUse hook accepts `python.exe` and `python3.exe`.
+- **Tests:** `mcp/tests/native_smoke.py --full` also runs paint and motion with
+  fixture answers. The POSIX installer steps are skipped on Windows.
+- **Engine:** refine keeps covering layers solid, and paint keeps tonal colours
+  under light (commit `b99553a`; `mcp/engine.lock.json` is regenerated).
+
+### Windows setup
+
+The bash installer does not run on Windows. Install the tools by hand:
+
+1. Install [Bun](https://bun.sh), [OpenSCAD](https://openscad.org) (a 2025+
+   snapshot with the Manifold backend) and [Blender](https://www.blender.org).
+2. Clone with LF line endings. The engine lock hashes LF bytes.
+
+   ```powershell
+   git clone -c core.autocrlf=false -b windows-port https://github.com/lsy041015/Procedura.git
+   cd Procedura
+   bun install
+   ```
+
+3. Make a Python 3.11+ venv in `.procedura\venv`, install Pillow, and copy
+   `python.exe` to `python3.exe` in `.procedura\venv\Scripts` (the engine starts
+   `python3`).
+4. Register the MCP server and hooks:
+
+   ```powershell
+   .procedura\venv\Scripts\python mcp\setup.py --agent claude --openscad "C:\path\to\openscad.exe" --blender "C:\path\to\blender.exe"
+   ```
+
+5. Run the workflow with `.procedura/venv/Scripts/python mcp/workflow.py ...`
+   instead of `python3 mcp/workflow.py ...`.
+
+Checks that pass on Windows 11: the Python unit tests, the Bun tests, and
+`mcp/tests/native_smoke.py --full` (OpenSCAD 2026.12.02 and Blender 5.2.1).
+Joint export and Isaac Sim physics checks were not tested.
+
+### Models made on Windows
+
+A steampunk M416 rifle from a text brief. 24 of 24 parts built, and the final
+mesh is one connected body:
+
+<img src="docs/windows-port/m416_steampunk.jpg" alt="Steampunk M416 rifle: painted isometric, right and front views, and an ambient-occlusion geometry view">
+
 ## News
 
 - **2026-10-20 — MCP release.** Run Procedura inside Codex or Claude Code with
