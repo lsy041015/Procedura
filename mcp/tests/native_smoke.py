@@ -18,10 +18,37 @@ PLAN = [{"name": "block", "level": "L0", "description": "One solid rectangular b
 SCAD = "```openscad\n// PARAMS\n// HELPERS\n// PART\nmodule block() { translate([-40,-30,0]) cube([80,60,20]); }\n// PLACE\nblock();\n```"
 
 
+def full_answer(system, packet):
+    """Fixed answers for the paint and motion stages, keyed by their system prompts."""
+    material = {"color": "#c83c28", "material": "painted", "roughness": 0.5, "metalness": 0.0,
+                "clearcoat": 0.1, "wear": 0.1, "dirt": 0.05, "emission": 0.0}
+    if "extract a complete, detailed material library" in system:
+        return fenced({"materials": [{"id": "m1", "name": "red painted block", **material, "where": "whole block"}]})
+    if "material assignment" in system:
+        return fenced({"parts": [{"name": "block", "materialId": "m1"}]})
+    if "sub-part colour pass" in system:
+        return fenced({"modules": []})
+    if "paint-alignment pass" in system:
+        return fenced({"parts": [{"name": "block", **material, "note": "matches the reference"}]})
+    if any(k in system for k in ("mechanical-articulation planner", "articulation author", "motion-plan repair pass")):
+        # One rigid static block: exercises the USD/URDF exporters without joints.
+        return json.dumps({"version": 1, "name": "smoke_block", "rootLink": "block_link", "fixedBase": True,
+                           "metersPerUnit": 0.001, "defaultCollision": "convexHull", "selfCollision": False,
+                           "links": [{"name": "block_link", "parts": ["block"], "rigidBody": "dynamic", "mass": 0.5}],
+                           "joints": []})
+    return None
+
+
+def fenced(value):
+    return "```json\n" + json.dumps(value) + "\n```"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openscad", required=True)
     parser.add_argument("--blender", required=True)
+    parser.add_argument("--full", action="store_true", help="Also run paint and motion (with a reference PNG)")
+    parser.add_argument("--keep-going", type=Path, help="Dump unknown requests here instead of failing at once")
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="procedura-native-smoke-")) / "project with spaces"
     root.mkdir()
@@ -39,8 +66,16 @@ def main():
             subprocess.run(["bash", "-s", "--", "--dir", str(root), "--agent", "both", "--no-deps"],
                            cwd=root.parent, input=installer, text=True, check=True)
         subprocess.run(["bash", "scripts/install-mcp.sh", "--agent", "both", "--check"], cwd=root, check=True)
-    subprocess.run([*PY, "mcp/workflow.py", "new", "smoke_block", "--brief", PLAN[0]["description"],
-                    "--text-only", "--no-motion", "--no-paint", "--no-assembly"], cwd=root, check=True)
+    if args.full:
+        from PIL import Image, ImageDraw
+        ref = root / "ref.png"
+        image = Image.new("RGB", (512, 512), "white")
+        ImageDraw.Draw(image).polygon([(100, 300), (300, 380), (420, 300), (220, 230)], fill=(200, 60, 40))
+        image.save(ref)
+        mode = ["--ref", str(ref), "--no-assembly"]
+    else:
+        mode = ["--text-only", "--no-motion", "--no-paint", "--no-assembly"]
+    subprocess.run([*PY, "mcp/workflow.py", "new", "smoke_block", "--brief", PLAN[0]["description"], *mode], cwd=root, check=True)
     run = root / "outputs/mcp/smoke_block"
     # A normal client may save an approval after new() freezes the run. That
     # must not invalidate the pipeline; edits to MCP/hooks remain frozen.
@@ -100,7 +135,12 @@ def main():
             elif "build plan" in system or "build-plan" in system:
                 answer = json.dumps(PLAN)
             else:
-                raise RuntimeError("Unexpected fixture request: " + system[:300])
+                answer = full_answer(system, packet) if args.full else None
+                if answer is None:
+                    if args.keep_going:
+                        args.keep_going.mkdir(parents=True, exist_ok=True)
+                        (args.keep_going / (request_id + ".json")).write_text(json.dumps(packet, indent=2))
+                    raise RuntimeError("Unexpected fixture request: " + system[:300])
             rpc("tools/call", {"name": "submit_artifact", "arguments": {"request_id": request_id, "artifact_text": answer}})
             answered.add(request_id)
             print("Fixture submitted", request_id, flush=True)
@@ -112,8 +152,10 @@ def main():
         summary = json.loads(finished.stdout)
         assert summary["parts_generated"] == summary["parts_planned"] == 1, summary
         assert summary["refine_verdict"] == "ok", summary
+        if args.full:
+            assert summary["paint_ok"] is True and summary["motion_export_ok"] is True, summary
         assert summary["verified"] is True, summary
-        assert len(answered) >= 4 and image_count >= 7, (len(answered), image_count)
+        assert len(answered) >= 4 and image_count >= (1 if args.full else 7), (len(answered), image_count)
         evidence = {"checkout": str(root), "requests": len(answered), "images": image_count, "completion": summary}
         (root / "smoke-report.json").write_text(json.dumps(evidence, indent=2) + "\n")
         print(json.dumps(evidence, indent=2), flush=True)
