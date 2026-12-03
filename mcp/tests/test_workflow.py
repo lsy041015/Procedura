@@ -162,8 +162,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(env["PROCEDURA_NO_PLAN"], "0")
         for name in ("PROCEDURA_SELECT_DRAFTS", "BUN_OPTIONS", "NODE_OPTIONS", "OPENAI_API_KEY"):
             self.assertNotIn(name, env)
-        self.assertEqual(env["https_proxy"], "http://proxy")
-        self.assertTrue(env["PATH"].startswith("/python/bin:"))
+        # Windows upper-cases environment names.
+        self.assertEqual({k.lower(): v for k, v in env.items()}["https_proxy"], "http://proxy")
+        self.assertTrue(env["PATH"].startswith(str(Path("/python/bin")) + os.pathsep))
 
     def test_completion_reports_degradation_and_seals_outputs(self):
         run = self.new()

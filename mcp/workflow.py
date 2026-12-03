@@ -5,7 +5,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 from collections import deque
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 import hashlib
 import json
 import os
@@ -47,6 +51,39 @@ def write(path: Path, value):
 
 def fail(message: str):
     raise ValueError(message)
+
+
+def try_lock(handle) -> bool:
+    """Non-blocking exclusive lock on an open file; False if another process holds it."""
+    if fcntl:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+    handle.seek(0)  # msvcrt locks bytes from the current position; "a+" starts at EOF
+    try:
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        return True
+    except OSError:
+        return False
+
+
+def lock(handle):
+    """Blocking exclusive lock."""
+    if fcntl:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        return
+    while not try_lock(handle):
+        time.sleep(0.05)
+
+
+def unlock(handle):
+    if fcntl:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        return
+    handle.seek(0)
+    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def engine_files():
@@ -132,7 +169,7 @@ def engine_env(spec: dict) -> dict:
     env.update({"OPENSCAD_PATH": spec["toolchain"]["openscad"],
                 "PROCEDURA_BLENDER_PATH": spec["toolchain"]["blender"],
                 "PROCEDURA_ISAACSIM_PATH": spec["toolchain"].get("isaac", str(Path.home() / "isaacsim")),
-                "PROCEDURA_MCP_SESSION": "1"})
+                "PROCEDURA_MCP_SESSION": "1", "PYTHONUTF8": "1"})
     env["PATH"] = str(Path(spec["toolchain"]["python"]).parent) + os.pathsep + env.get("PATH", os.defpath)
     return env
 
@@ -185,15 +222,13 @@ def validate_inputs(run):
 
 @contextlib.contextmanager
 def run_lock(run):
-    with (run / ".cx/process.lock").open("a+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with (run / ".cx/process.lock").open("a+") as handle:
+        if not try_lock(handle):
             fail("This run already has a worker. Use python3 mcp/workflow.py status; do not start a second worker.")
         try:
-            yield lock
+            yield handle
         finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            unlock(handle)
 
 
 def image_check(path: Path):
@@ -255,19 +290,29 @@ def execute(run: Path, spec: dict, script: str, lock_fd: int) -> int:
     cmd = [spec["toolchain"]["bun"], "--no-env-file", "run", str(ROOT / script), str(run)]
     write(run / ".cx/worker.json", {"id": str(uuid.uuid4()), "script": script, "pack_sha256": spec["pack_sha256"], "started": time.time()})
     with (run / ".cx/pipeline.log").open("ab") as log:
-        child = subprocess.Popen(cmd, cwd=ROOT, env=engine_env(spec), stdout=log, stderr=subprocess.STDOUT,
-                                 start_new_session=True, pass_fds=(lock_fd,))
+        if os.name == "nt":
+            # shortcut: Windows cannot hand the flock to the child, so the run lock
+            # lives only while this launcher lives; keep the launcher running.
+            group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        else:
+            group = {"start_new_session": True, "pass_fds": (lock_fd,)}
+        child = subprocess.Popen(cmd, cwd=ROOT, env=engine_env(spec), stdout=log, stderr=subprocess.STDOUT, **group)
         set_state(run, "running", pid=child.pid, operation=script)
         print(f"Running {run.name}; log: {run / '.cx/pipeline.log'}", flush=True)
         try:
             return child.wait()
         except BaseException:
-            os.killpg(child.pid, signal.SIGTERM)
-            try:
-                child.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
+            if os.name == "nt":
+                # Bun spawns OpenSCAD/Blender; /T ends the whole tree.
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True)
                 child.wait()
+            else:
+                os.killpg(child.pid, signal.SIGTERM)
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
             set_state(run, "interrupted", pid=None)
             raise
 
@@ -453,12 +498,10 @@ def run_pipeline(a):
 
 
 def is_running(run):
-    with (run / ".cx/process.lock").open("a+") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with (run / ".cx/process.lock").open("a+") as handle:
+        if not try_lock(handle):
             return True
-        fcntl.flock(lock, fcntl.LOCK_UN)
+        unlock(handle)
         return False
 
 
@@ -594,10 +637,8 @@ def main(argv=None):
     try:
         if args.command == "new":
             RUNS.mkdir(parents=True, exist_ok=True)
-            with (RUNS / ".create.lock").open("a+") as lock:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+            with (RUNS / ".create.lock").open("a+") as handle:
+                if not try_lock(handle):
                     fail("Another launcher is creating a run; wait and inspect python3 mcp/workflow.py status.")
                 args.func(args)
         else:
@@ -609,4 +650,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and not sys.flags.utf8_mode:
+        # Run files are UTF-8; Windows' default locale codec (e.g. cp949) is not.
+        sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
     sys.exit(main())

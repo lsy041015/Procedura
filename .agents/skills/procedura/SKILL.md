@@ -5,6 +5,10 @@ description: Build an editable procedural 3D model from a complete brief and opt
 
 # Procedura in the current coding-agent session
 
+On Windows, write every `python3 mcp/workflow.py ...` command below as
+`.procedura/venv/Scripts/python mcp/workflow.py ...` (forward slashes, run from
+this checkout): `python3` there is a Store stub and other Pythons lack 3.11+.
+
 Use `python3 mcp/workflow.py status` and follow its next action. The native MCP
 tools `procedura.next_request` and `procedura.submit_artifact` must be available.
 If the client defers tools, use its tool search to discover the `procedura` tools.

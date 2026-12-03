@@ -74,7 +74,7 @@ def permitted(ev, run):
     if any(t in (";", "&&", "||", "|", ">", ">>", "<", "&") for t in tokens):
         return False
     cwd = Path((args.get("workdir") if isinstance(args, dict) else None) or ev.get("cwd") or ROOT)
-    if len(tokens) >= 3 and Path(tokens[0]).name in ("python", "python3") and (cwd / tokens[1]).resolve() == ROOT / "mcp/workflow.py":
+    if len(tokens) >= 3 and Path(tokens[0]).stem in ("python", "python3") and (cwd / tokens[1]).resolve() == ROOT / "mcp/workflow.py":
         # No alternate backends, scripts, stage commands, environment prefixes,
         # shell chains or interpreter flags. Argparse rejects invalid cx options.
         return tokens[2] in ("status", "wait", "ref", "run", "finish", "abort", "doctor", "verify") and not any(

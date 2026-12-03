@@ -2,6 +2,7 @@
 """Optional native integration fixture: real MCP, pipeline, OpenSCAD and Blender; no model/API."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -11,6 +12,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+# Windows: UTF-8 mode for every Python child (the launcher re-execs itself anyway).
+PY = [sys.executable, "-X", "utf8"] if os.name == "nt" else [sys.executable]
 PLAN = [{"name": "block", "level": "L0", "description": "One solid rectangular block, 80 mm X by 60 mm Y by 20 mm Z, centered in X/Y with its bottom on z=0."}]
 SCAD = "```openscad\n// PARAMS\n// HELPERS\n// PART\nmodule block() { translate([-40,-30,0]) cube([80,60,20]); }\n// PLACE\nblock();\n```"
 
@@ -28,14 +31,15 @@ def main():
     for name in ("AGENTS.md", "CLAUDE.md", "README.md", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json"):
         shutil.copy2(ROOT / name, root / name)
     print("Smoke checkout:", root, flush=True)
-    subprocess.run([sys.executable, "mcp/setup.py", "--agent", "both", "--openscad", args.openscad, "--blender", args.blender], cwd=root, check=True)
+    subprocess.run([*PY, "mcp/setup.py", "--agent", "both", "--openscad", args.openscad, "--blender", args.blender], cwd=root, check=True)
     # Simulate a downloaded installer read from stdin, without downloads.
-    installer = (ROOT / "scripts/install-mcp.sh").read_text()
-    for _ in range(2):
-        subprocess.run(["bash", "-s", "--", "--dir", str(root), "--agent", "both", "--no-deps"],
-                       cwd=root.parent, input=installer, text=True, check=True)
-    subprocess.run(["bash", "scripts/install-mcp.sh", "--agent", "both", "--check"], cwd=root, check=True)
-    subprocess.run([sys.executable, "mcp/workflow.py", "new", "smoke_block", "--brief", PLAN[0]["description"],
+    if os.name != "nt":  # the bash installer is POSIX-only
+        installer = (ROOT / "scripts/install-mcp.sh").read_text()
+        for _ in range(2):
+            subprocess.run(["bash", "-s", "--", "--dir", str(root), "--agent", "both", "--no-deps"],
+                           cwd=root.parent, input=installer, text=True, check=True)
+        subprocess.run(["bash", "scripts/install-mcp.sh", "--agent", "both", "--check"], cwd=root, check=True)
+    subprocess.run([*PY, "mcp/workflow.py", "new", "smoke_block", "--brief", PLAN[0]["description"],
                     "--text-only", "--no-motion", "--no-paint", "--no-assembly"], cwd=root, check=True)
     run = root / "outputs/mcp/smoke_block"
     # A normal client may save an approval after new() freezes the run. That
@@ -44,7 +48,7 @@ def main():
     approved = json.loads(settings.read_text())
     approved["permissions"] = {"allow": ["Bash(python3 mcp/workflow.py run)"]}
     settings.write_text(json.dumps(approved, indent=2) + "\n")
-    server = subprocess.Popen([sys.executable, "mcp/server.py"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    server = subprocess.Popen([*PY, "mcp/server.py"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     sequence = 0
 
     def rpc(method, params):
@@ -62,7 +66,7 @@ def main():
 
     rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "native-fixture", "version": "1"}})
     log = (root / "worker-operator.log").open("w")
-    worker = subprocess.Popen([sys.executable, "mcp/workflow.py", "run"], cwd=root, stdout=log, stderr=subprocess.STDOUT)
+    worker = subprocess.Popen([*PY, "mcp/workflow.py", "run"], cwd=root, stdout=log, stderr=subprocess.STDOUT)
     deadline = time.time() + 600
     answered = set()
     image_count = 0
@@ -104,7 +108,7 @@ def main():
             raise RuntimeError("Native fixture exceeded 600 seconds")
         if worker.returncode:
             raise RuntimeError((run / ".cx/pipeline.log").read_text()[-6000:] + (root / "worker-operator.log").read_text()[-2000:])
-        finished = subprocess.run([sys.executable, "mcp/workflow.py", "finish"], cwd=root, capture_output=True, text=True, check=True)
+        finished = subprocess.run([*PY, "mcp/workflow.py", "finish"], cwd=root, capture_output=True, text=True, check=True)
         summary = json.loads(finished.stdout)
         assert summary["parts_generated"] == summary["parts_planned"] == 1, summary
         assert summary["refine_verdict"] == "ok", summary
@@ -116,7 +120,7 @@ def main():
     finally:
         if worker.poll() is None:
             # Let the Python launcher stop its separate Bun process group too.
-            worker.send_signal(signal.SIGINT)
+            worker.send_signal(signal.SIGINT) if os.name != "nt" else worker.terminate()
             worker.wait(timeout=15)
         server.terminate()
         server.wait(timeout=10)

@@ -69,7 +69,7 @@ class SetupTests(unittest.TestCase):
         setup.configure("claude", {})
         self.assertFalse((self.root / ".codex").exists())
         server = json.loads((self.root / ".mcp.json").read_text())["mcpServers"]["procedura"]
-        self.assertEqual(server["args"][-1], str(self.root))
+        self.assertEqual(server["args"][-1], self.root.as_posix())
         self.assertEqual((self.root / ".claude/skills/procedura/SKILL.md").read_text(), "fixture skill\n")
 
     def test_unmanaged_name_collision_is_reported_before_any_write(self):

@@ -14,6 +14,10 @@ import tomllib
 import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
+# Forward slashes work for Python, Git Bash and JSON on every platform.
+PYTHON = Path(sys.executable).absolute().as_posix()
+# Windows needs UTF-8 mode: run files are UTF-8, the locale codec may be cp949.
+PY = [PYTHON, "-X", "utf8"] if os.name == "nt" else [PYTHON]
 BEGIN = "# BEGIN Procedura MCP"
 END = "# END Procedura MCP"
 
@@ -28,7 +32,7 @@ def read_json(path):
 def hooks():
     events = {"SessionStart": "session_start", "PreToolUse": "pre_tool_use", "Stop": "stop"}
     return {event: [{**({"matcher": "*"} if event == "PreToolUse" else {}), "hooks": [{
-        "type": "command", "command": shlex.join([sys.executable, str(ROOT / "mcp/hooks" / (script + ".py"))]),
+        "type": "command", "command": shlex.join([*PY, (ROOT / "mcp/hooks" / (script + ".py")).as_posix()]),
         "timeout": 30}]}] for event, script in events.items()}
 
 
@@ -61,8 +65,8 @@ def codex_config(content):
             clean += "\n\n[features]\nhooks = true"
     if "model_auto_compact_token_limit" not in config:
         clean = "# Large motion requests need room to fit before compaction.\nmodel_auto_compact_token_limit = 180000\n\n" + clean.lstrip()
-    block = (f"{BEGIN}\n[mcp_servers.procedura]\ncommand = {json.dumps(sys.executable)}\n"
-             f"args = {json.dumps([str(ROOT / 'mcp/server.py'), '--workspace', str(ROOT)])}\n"
+    block = (f"{BEGIN}\n[mcp_servers.procedura]\ncommand = {json.dumps(PY[0])}\n"
+             f"args = {json.dumps([*PY[1:], (ROOT / 'mcp/server.py').as_posix(), '--workspace', ROOT.as_posix()])}\n"
              'startup_timeout_sec = 15\ntool_timeout_sec = 45\nenabled_tools = ["next_request", "submit_artifact"]\n'
              f"{END}\n")
     result = clean.rstrip() + "\n\n" + block
@@ -82,8 +86,8 @@ def configurations(agent):
     if agent in ("claude", "both"):
         path = ROOT / ".mcp.json"
         value = read_json(path)
-        server = {"type": "stdio", "command": sys.executable,
-                  "args": [str(ROOT / "mcp/server.py"), "--workspace", str(ROOT)]}
+        server = {"type": "stdio", "command": PY[0],
+                  "args": [*PY[1:], (ROOT / "mcp/server.py").as_posix(), "--workspace", ROOT.as_posix()]}
         servers = value.setdefault("mcpServers", {})
         old = servers.get("procedura")
         if old and old != server and not any(str(a).endswith("/mcp/server.py") for a in old.get("args", [])):
@@ -132,7 +136,7 @@ def discover(args):
     home = Path.home()
     prefix = Path(os.environ.get("PREFIX", str(home / "opt")))
     previous = workflow.toolchain() if workflow.TOOLCHAIN.exists() else {}
-    chain = {"bun": executable(shutil.which("bun"), home / ".bun/bin/bun"),
+    chain = {"bun": executable(shutil.which("bun"), home / ".bun/bin/bun", home / ".bun/bin/bun.exe"),
              # Preserve a venv path: resolving its symlink would lose Pillow.
              "python": str(Path(sys.executable).absolute()),
              "openscad": executable(args.openscad, os.environ.get("OPENSCAD_PATH"), configured_path("OPENSCAD_PATH"),

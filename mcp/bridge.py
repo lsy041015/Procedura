@@ -2,7 +2,6 @@
 from __future__ import annotations
 import base64
 import contextlib
-import fcntl
 import hashlib
 import io
 import json
@@ -40,8 +39,11 @@ def text(value):
 @contextlib.contextmanager
 def bridge_lock(run):
     with (run / ".cx/session.lock").open("a+") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+        cx.lock(handle)
+        try:
+            yield
+        finally:
+            cx.unlock(handle)
 
 
 def pending(run):
