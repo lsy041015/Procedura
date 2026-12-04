@@ -25,5 +25,5 @@ if __name__ == "__main__":
     record = {"schema": 1, "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "description": "Procedura engine with two session-transport seams; review changes before updating this lock.",
               "files": {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in engine_files(ROOT)}}
-    (ROOT / "mcp/engine.lock.json").write_text(json.dumps(record, indent=2) + "\n")
+    (ROOT / "mcp/engine.lock.json").write_text(json.dumps(record, indent=2) + "\n", newline="\n")
     print("Recorded", len(record["files"]), "engine files")

@@ -96,6 +96,16 @@ class SetupTests(unittest.TestCase):
                 setup.configure("both", {})
         self.assertFalse((self.root / ".mcp.json").exists())
 
+    @unittest.skipUnless(setup.os.name == "nt", "Windows venv layout")
+    def test_windows_venv_gets_a_python3_alias(self):
+        python = self.root / "venv/Scripts/python.exe"
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"fake interpreter")
+        with patch.object(setup.sys, "executable", str(python)):
+            setup.python3_alias()
+            setup.python3_alias()  # idempotent
+        self.assertEqual(python.with_name("python3.exe").read_bytes(), b"fake interpreter")
+
     def test_no_codex_or_proxy_is_needed_to_discover_native_tools(self):
         binary = self.root / "native-tool"
         binary.write_text("#!/bin/sh\n")

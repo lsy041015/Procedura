@@ -714,6 +714,9 @@ def setup_compositing(scene, enable=True):
     a soft vignette — the difference between a 'CG' frame and a photographic one."""
     if not enable:
         return
+    if hasattr(scene, "compositing_node_group"):
+        setup_compositing_v5(scene)
+        return
     try:
         scene.use_nodes = True
         nt = scene.node_tree
@@ -762,6 +765,59 @@ def setup_compositing(scene, enable=True):
 
         comp = nt.nodes.new("CompositorNodeComposite")
         nt.links.new(cur, comp.inputs["Image"])
+    except Exception as e:
+        print(f"[pbr] compositing skipped: {e}", flush=True)
+
+
+def setup_compositing_v5(scene):
+    """Blender 5.x: the compositor is a node group (scene.compositing_node_group),
+    node options became input sockets and Composite/MixRGB/ValToRGB are gone.
+    Same look as the 4.x chain above."""
+    try:
+        nt = bpy.data.node_groups.new("procedura_post", "CompositorNodeTree")
+        nt.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        rl = nt.nodes.new("CompositorNodeRLayers")
+        cur = rl.outputs["Image"]
+
+        glare = nt.nodes.new("CompositorNodeGlare")
+        glare.inputs["Type"].default_value = "Fog Glow"
+        glare.inputs["Quality"].default_value = "High"
+        glare.inputs["Threshold"].default_value = 1.1
+        glare.inputs["Strength"].default_value = 0.1   # mostly original + a touch of bloom
+        nt.links.new(cur, glare.inputs["Image"]); cur = glare.outputs["Image"]
+
+        bc = nt.nodes.new("CompositorNodeBrightContrast")
+        bc.inputs["Contrast"].default_value = 0.0
+        nt.links.new(cur, bc.inputs["Image"]); cur = bc.outputs["Image"]
+
+        hs = nt.nodes.new("CompositorNodeHueSat")
+        hs.inputs["Saturation"].default_value = 1.0
+        nt.links.new(cur, hs.inputs["Image"]); cur = hs.outputs["Image"]
+
+        try:
+            w, h = scene.render.resolution_x, scene.render.resolution_y
+            mask = nt.nodes.new("CompositorNodeEllipseMask")
+            mask.inputs["Size"].default_value = (1.15, 1.15)
+            blur = nt.nodes.new("CompositorNodeBlur")
+            blur.inputs["Size"].default_value = (180 * w / 1280, 180 * h / 1280)
+            nt.links.new(mask.outputs["Mask"], blur.inputs["Image"])
+            vramp = nt.nodes.new("ShaderNodeValToRGB")
+            vramp.color_ramp.elements[0].color = (0.82, 0.82, 0.82, 1.0)  # edge dim
+            vramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)     # center
+            nt.links.new(blur.outputs["Image"], vramp.inputs["Factor"])
+            mul = nt.nodes.new("ShaderNodeMix")
+            mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"
+            by_id = lambda sockets, ident: next(s for s in sockets if s.identifier == ident)
+            by_id(mul.inputs, "Factor_Float").default_value = 1.0
+            nt.links.new(cur, by_id(mul.inputs, "A_Color"))
+            nt.links.new(vramp.outputs["Color"], by_id(mul.inputs, "B_Color"))
+            cur = by_id(mul.outputs, "Result_Color")
+        except Exception as e:
+            print(f"[pbr] vignette skipped: {e}", flush=True)
+
+        out = nt.nodes.new("NodeGroupOutput")
+        nt.links.new(cur, out.inputs[0])
+        scene.compositing_node_group = nt
     except Exception as e:
         print(f"[pbr] compositing skipped: {e}", flush=True)
 

@@ -26,8 +26,8 @@ usage limits and billing apply.
 
 > This is a fork of [SpatiaOS/Procedura](https://github.com/SpatiaOS/Procedura)
 > that runs on **native Windows** (no WSL). The original project, paper and
-> design belong to the Procedura authors. This fork only adds the Windows port
-> on the `windows-port` branch.
+> design belong to the Procedura authors. This fork adds the Windows port and a
+> game-ready export on the `windows-port` branch.
 
 ### What changed
 
@@ -37,43 +37,79 @@ usage limits and billing apply.
   (`CREATE_NEW_PROCESS_GROUP`) and stops with `taskkill /T /F`.
 - **Text encoding:** every Python process runs in UTF-8 mode (`-X utf8`,
   `PYTHONUTF8=1`), so the default `cp949`/`cp1252` console codecs do not break.
+- **Line endings:** `.gitattributes` keeps LF on every OS, because the engine lock
+  hashes LF bytes. A plain `git clone` works on Windows.
 - **Paths:** generated MCP and hook configs use forward-slash paths. Setup finds
-  `bun.exe` and `python.exe`.
+  `bun.exe` and `python.exe`, and adds the `python3.exe` the engine starts.
 - **Hook:** the PreToolUse hook accepts `python.exe` and `python3.exe`.
-- **Tests:** `mcp/tests/native_smoke.py --full` also runs paint and motion with
-  fixture answers. The POSIX installer steps are skipped on Windows.
+- **Installer:** `scripts/install-mcp.ps1` is the Windows counterpart of
+  `install-mcp.sh`.
+- **Blender 5:** the PBR preview's compositing (bloom, vignette) uses the
+  Blender 5 compositor node group. Before, it was skipped on Blender 5.
+- **Game export:** finished runs can be exported as a game-ready `.glb` (see
+  below).
+- **Tests:** `mcp/tests/native_smoke.py --full` also runs paint, motion and the
+  game export with fixture answers. `mcp/tests/test_export_game.py` checks the
+  game export. The POSIX installer steps are skipped on Windows.
 - **Engine:** refine keeps covering layers solid, and paint keeps tonal colours
   under light (commit `b99553a`; `mcp/engine.lock.json` is regenerated).
 
 ### Windows setup
 
-The bash installer does not run on Windows. Install the tools by hand:
+You need Git, Windows 10/11 and [winget](https://learn.microsoft.com/windows/package-manager/).
 
-1. Install [Bun](https://bun.sh), [OpenSCAD](https://openscad.org) (a 2025+
-   snapshot with the Manifold backend) and [Blender](https://www.blender.org).
-2. Clone with LF line endings. The engine lock hashes LF bytes.
+```powershell
+git clone -b windows-port https://github.com/lsy041015/Procedura.git
+cd Procedura
+powershell -ExecutionPolicy Bypass -File scripts\install-mcp.ps1 -Agent claude
+```
 
-   ```powershell
-   git clone -c core.autocrlf=false -b windows-port https://github.com/lsy041015/Procedura.git
-   cd Procedura
-   bun install
-   ```
+The installer finds or installs Bun, an OpenSCAD snapshot with the Manifold
+backend, Blender and uv. It then makes the Python venv in `.procedura\venv`,
+runs `bun install` and registers the MCP server and hooks.
 
-3. Make a Python 3.11+ venv in `.procedura\venv`, install Pillow, and copy
-   `python.exe` to `python3.exe` in `.procedura\venv\Scripts` (the engine starts
-   `python3`).
-4. Register the MCP server and hooks:
+- Use `-Agent codex` or `-Agent both` for Codex.
+- `-DryRun` shows what it would do and changes nothing.
+- `-NoDeps` installs nothing and uses the tools it finds.
+- `-OpenScad <path>` and `-Blender <path>` pick specific builds.
+- `-Check` only verifies the setup.
 
-   ```powershell
-   .procedura\venv\Scripts\python mcp\setup.py --agent claude --openscad "C:\path\to\openscad.exe" --blender "C:\path\to\blender.exe"
-   ```
-
-5. Run the workflow with `.procedura/venv/Scripts/python mcp/workflow.py ...`
-   instead of `python3 mcp/workflow.py ...`.
+Run the workflow with `.procedura/venv/Scripts/python mcp/workflow.py ...`
+instead of `python3 mcp/workflow.py ...`.
 
 Checks that pass on Windows 11: the Python unit tests, the Bun tests, and
 `mcp/tests/native_smoke.py --full` (OpenSCAD 2026.12.02 and Blender 5.2.1).
 Joint export and Isaac Sim physics checks were not tested.
+
+### Game-ready export
+
+Pipeline meshes are about 100k+ triangles with no UVs. A game needs fewer.
+`scripts/export_game_glb.py` turns a finished run into
+`outputs/mcp/<name>/game/<name>.glb`. The Procedura skill runs it after every
+run.
+
+```powershell
+blender --background --factory-startup --python scripts/export_game_glb.py -- --run outputs/mcp/<name>
+```
+
+- It recompiles `final_painted.scad` with coarser circles, so flat plates stay
+  exact, then decimates to about 10,000 triangles (`--tris`).
+- The output is in metres, +Y up, with the front along -Z (Godot forward). The
+  origin is on the grip (`trigger_guard`/`pistol_grip`/`grip`/`handle` module)
+  when there is one; otherwise use `--anchor X Y Z`.
+- `game_export.json` reports the triangle count and the shape deviation from
+  the full-resolution model, in mm.
+- Options:
+  - `--bake 1024`: one material with baked colour, metal/roughness and normal
+    textures, so the preview's wear and dirt survive.
+  - `--merge-materials 0.06`: merges near-identical materials.
+  - `--collision convex|trimesh`: adds a node Godot imports as a collision shape.
+  - `--suffix _baked`: writes a variant next to the default.
+- Godot generates LODs on import, so the exporter builds none.
+- `scripts/render_game_glb.py` renders the `.glb` with the pipeline's preview
+  look.
+
+<img src="docs/windows-port/game_glb_compare.jpg" alt="M416 and shotgun: pipeline output, the 10k-triangle game glb, and the baked game glb, all rendered with the same studio lighting">
 
 ### Models made on Windows
 
@@ -160,6 +196,10 @@ The final report lists any failed or skipped steps. Check the previews and the
 report to see what the run produced.
 
 ## Good to know
+
+- **Best at hard-surface objects.** Procedura builds models from boolean
+  primitives, so machines, tools and props come out well. Soft organic shapes
+  such as people, animals and faces come out blocky.
 
 - **Physics checks need Isaac Sim.** Install it separately. If it is missing,
   the report says that these checks did not run.

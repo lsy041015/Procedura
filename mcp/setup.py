@@ -181,6 +181,17 @@ def configure(agent, chain, check=False):
             temporary.write_text(text)
             temporary.replace(path)
     workflow.write(workflow.TOOLCHAIN, {**chain, "agent": agent})
+    python3_alias()
+
+
+def python3_alias():
+    """Windows venvs ship python.exe only, but the engine spawns `python3`."""
+    if os.name != "nt":
+        return
+    python = Path(sys.executable)
+    alias = python.with_name("python3.exe")
+    if python.name.lower() == "python.exe" and not alias.exists():
+        shutil.copy2(python, alias)
 
 
 def check_packages():

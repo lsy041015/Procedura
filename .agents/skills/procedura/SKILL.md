@@ -107,12 +107,20 @@ path from `.procedura/toolchain.local.json`:
 - The origin goes on the `trigger_guard`/`pistol_grip`/`grip`/`handle` module
   centre if there is one, otherwise the bounding box centre. Pass `--anchor X Y Z`
   (assembly mm) and `--muzzle` when that is wrong for the object.
-- Materials are PBR colour, metalness and roughness factors, one per paint
-  material. There are no textures.
-- Report the triangle count and the `deviation` block. Render the .glb from the
-  side and check thin parts (rails, plates, rods) are still attached. If
-  `lost_max_mm` is over about 5 mm, or a part looks detached, raise `--tris` or
-  lower `--fa`/`--fs`, and say so.
+- By default, materials are PBR colour, metalness and roughness factors, one per
+  paint material, with no textures. Options the user may ask for:
+  - `--bake 1024`: one textured material (colour, metal/roughness, normal) that
+    keeps the preview's wear and dirt.
+  - `--merge-materials 0.06`: merges near-identical materials.
+  - `--collision convex|trimesh`: adds a node that Godot imports as a collision shape.
+  - `--suffix _baked`: writes a variant next to the default.
+- Godot makes LODs on import, so do not build LODs.
+- Report the triangle count and the `deviation` block. Render the .glb with
+  `scripts/render_game_glb.py` (same Blender call, `-- --run outputs/mcp/<name>`)
+  and check thin parts (rails, plates, rods) are still attached.
+  - If `lost_p99_mm` is over about 2 mm, or a part looks detached, raise `--tris`
+    or lower `--fa`/`--fs`, and say so.
+  - A `lost_max_mm` of a few mm on its own is usually one coarse curve point.
 
 Session-mode requests share conversation history and compaction. Per-call model
 selection and token accounting are unavailable. Do not claim fresh-context/API

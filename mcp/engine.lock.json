@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source_commit": "f5a3f124ea5b6f77d4028c5b0465ef4def8388ad",
+  "source_commit": "cc6e081da9e695942c9da7a1892dde8861196430",
   "description": "Procedura engine with two session-transport seams; review changes before updating this lock.",
   "files": {
     "bun.lock": "61206e2d11b55b475e18a501d3f669f75e9abe695c9d623e0399560508035318",
@@ -26,7 +26,7 @@
     "scripts/_blender_gpu.py": "abebdbd3e567bd2f1fa4aa515e51b92550aad184e9b6b373ba1acf747a8854ee",
     "scripts/_render_ao_blender.py": "89d27b74a0d1b1d412a90cdf3152d2d61dd427d1697b31961abc412da390be5e",
     "scripts/_render_parts_color_blender.py": "6ea883be1dcdee4c2d5e05508970799d02cc7cca4df73eda54599a096536957c",
-    "scripts/_render_pbr_blender.py": "acefa297a69e88f492b563236321f9c943833419d63f8dffd3464a090e3f4e15",
+    "scripts/_render_pbr_blender.py": "33cb0e1eb71eba7ebcc7e749a880287343979f65b0b9aa75234f19115340cb78",
     "scripts/procedura.ts": "5c893beec6e3de9a7714b68b74c7418c9140a9c244926570be4a1e0796225b95",
     "src/config/models.ts": "241c1f31a348b79f5f39507622f5718dff32d9c549c5c3e1a2dc90cd582cab7a",
     "src/config/workspace.ts": "c7ff1cc3e91659df26c9162d0d2df02baa3ff8a80bb08f5c9feb74aa177a7595",

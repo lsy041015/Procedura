@@ -155,6 +155,15 @@ def main():
         if args.full:
             assert summary["paint_ok"] is True and summary["motion_export_ok"] is True, summary
         assert summary["verified"] is True, summary
+        if args.full:
+            # Game export of the painted run: one block, no grip module, so the
+            # origin falls back to the bounding box centre.
+            subprocess.run([args.blender, "--background", "--factory-startup", "--python",
+                            "scripts/export_game_glb.py", "--", "--run", str(run)],
+                           cwd=root, check=True, timeout=600)
+            game = json.loads((run / "game/game_export.json").read_text())
+            assert (run / "game" / game["glb"]).exists(), game
+            assert game["origin_from"] == "bounding box centre" and game["tris"] > 0, game
         assert len(answered) >= 4 and image_count >= (1 if args.full else 7), (len(answered), image_count)
         evidence = {"checkout": str(root), "requests": len(answered), "images": image_count, "completion": summary}
         (root / "smoke-report.json").write_text(json.dumps(evidence, indent=2) + "\n")
