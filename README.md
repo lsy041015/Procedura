@@ -82,6 +82,11 @@ mesh is one connected body:
 
 <img src="docs/windows-port/m416_steampunk.jpg" alt="Steampunk M416 rifle: painted isometric, right and front views, and an ambient-occlusion geometry view">
 
+A steampunk double-barrel shotgun from a text brief. 21 of 21 parts built, and
+the final mesh is one connected body:
+
+<img src="docs/windows-port/shotgun_steampunk.jpg" alt="Steampunk double-barrel shotgun: painted isometric, right and front views, and an ambient-occlusion geometry view">
+
 ## News
 
 - **2026-10-20 — MCP release.** Run Procedura inside Codex or Claude Code with
