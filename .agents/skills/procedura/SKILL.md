@@ -89,6 +89,31 @@ refinement verdict, paint and simulator results with all limitations. Distinguis
 Isaac hard `ok` from `strictOk`; retain recovered failures as history. Keep the
 full hash inventory on disk. Never describe missing or skipped validation as a pass.
 
+## Game export (every finished run)
+
+The run's own meshes are about 100k+ triangles with no UVs, so a game cannot use
+them as they are. After `finish`, always also make the game mesh, with the Blender
+path from `.procedura/toolchain.local.json`:
+
+```bash
+<blender> --background --factory-startup --python scripts/export_game_glb.py -- --run outputs/mcp/<name>
+```
+
+- It writes `outputs/mcp/<name>/game/<name>.glb` and `game_export.json`.
+- The default budget is about 10,000 triangles. Use `--tris` only if the user
+  asks for a different one.
+- It recompiles `final_painted.scad` with coarser circles and then decimates to
+  the budget. The result is metres, +Y up, and the front along -Z (Godot forward).
+- The origin goes on the `trigger_guard`/`pistol_grip`/`grip`/`handle` module
+  centre if there is one, otherwise the bounding box centre. Pass `--anchor X Y Z`
+  (assembly mm) and `--muzzle` when that is wrong for the object.
+- Materials are PBR colour, metalness and roughness factors, one per paint
+  material. There are no textures.
+- Report the triangle count and the `deviation` block. Render the .glb from the
+  side and check thin parts (rails, plates, rods) are still attached. If
+  `lost_max_mm` is over about 5 mm, or a part looks detached, raise `--tris` or
+  lower `--fa`/`--fs`, and say so.
+
 Session-mode requests share conversation history and compaction. Per-call model
 selection and token accounting are unavailable. Do not claim fresh-context/API
 parity or infer subscription billing from tool execution.
